@@ -1,0 +1,167 @@
+/* =====================================================================
+   ZOMBILLIONAIRE — base styles: reset, canvas, overlays, cards, buttons
+   ===================================================================== */
+:root {
+  --panel-bg: rgba(18, 10, 20, 0.62);
+  --panel-border: rgba(255, 170, 80, 0.35);
+  --accent: #ffb347;
+  --accent-2: #ffcf6b;
+  --green: #7dff9a;
+  --text: #fff;
+  --text-dim: #ffd9a8;
+  --font: Tahoma, "Segoe UI", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #120a14;
+  font-family: var(--font);
+  color: var(--text);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+canvas { display: block; }
+
+button { font-family: inherit; }
+
+.panel {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+
+.hidden { display: none !important; }
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 60%, rgba(60, 20, 10, 0.5), rgba(8, 4, 12, 0.88));
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.card {
+  width: min(760px, 92vw);
+  max-height: 92vh;
+  overflow: auto;
+  padding: 28px 34px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(40, 20, 16, 0.92), rgba(18, 10, 20, 0.95));
+  border: 1px solid rgba(255, 170, 80, 0.45);
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.7);
+  text-align: center;
+}
+
+.title {
+  font-size: clamp(34px, 6vw, 60px);
+  font-weight: 900;
+  letter-spacing: 3px;
+  direction: ltr;
+  line-height: 1.05;
+  background: linear-gradient(180deg, #fff3b0, #ffb347 45%, #ff5a2e);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 14px rgba(255, 110, 40, 0.5));
+}
+
+.sub { font-size: 20px; color: var(--text-dim); margin: 6px 0 18px; }
+
+.howto {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 18px;
+  text-align: right;
+  margin: 0 auto 20px;
+  max-width: 640px;
+}
+
+.howto > div {
+  font-size: 14px;
+  color: #f1e3d0;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 8px 12px;
+  line-height: 1.5;
+}
+
+.howto kbd {
+  display: inline-block;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  background: #2c1c14;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  padding: 1px 6px;
+  color: var(--accent-2);
+  margin: 0 2px;
+  direction: ltr;
+}
+
+.btn {
+  pointer-events: auto;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 20px;
+  padding: 13px 46px;
+  border-radius: 12px;
+  border: 0;
+  color: #1b0d05;
+  background: linear-gradient(180deg, #ffd166, #ff8a2a);
+  box-shadow: 0 6px 0 #a3480f, 0 10px 24px rgba(0, 0, 0, 0.5);
+  transition: transform 0.08s, filter 0.08s;
+}
+
+.btn:hover { filter: brightness(1.08); }
+.btn:active { transform: translateY(3px); box-shadow: 0 3px 0 #a3480f; }
+.btn.small { font-size: 15px; padding: 9px 26px; }
+
+.row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+
+.note { font-size: 12px; color: #bba898; margin-top: 14px; }
+
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  background: #120a14;
+  color: var(--accent-2);
+  font-size: 18px;
+  letter-spacing: 0.4px;
+  text-align: center;
+}
+
+.spinner {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 170, 80, 0.25);
+  border-top-color: var(--accent);
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 640px) {
+  .howto { grid-template-columns: 1fr; }
+  .card { padding: 22px 18px; }
+}
