@@ -1,0 +1,131 @@
+/* =====================================================================
+   ZOMBILLIONAIRE — Part 5: game over screen + score tiles, pause stats,
+   wave banner, low-HP / bunker warning vignette and bar pulses
+   ===================================================================== */
+
+/* ---------------- game over ---------------- */
+#goReason {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ff9a7a;
+  margin-bottom: 14px;
+}
+
+.scoreGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 640px;
+  margin: 12px auto 8px;
+}
+
+.scoreTile {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 170, 80, 0.28);
+  border-radius: 10px;
+  padding: 10px 6px;
+}
+
+.scoreTile b {
+  display: block;
+  font-size: 24px;
+  color: var(--green);
+  text-shadow: 0 0 10px rgba(80, 255, 130, 0.35);
+  direction: ltr;
+}
+
+.scoreTile span {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+#goWave {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+#gameOverScreen .row { margin-top: 16px; }
+
+/* ---------------- pause stats ---------------- */
+#pauseStats {
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.7;
+  margin: 0 auto 4px;
+  max-width: 560px;
+}
+
+/* ---------------- wave banner ---------------- */
+#waveBanner {
+  position: absolute;
+  top: 112px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 92vw;
+  padding: 8px 18px;
+  text-align: center;
+  pointer-events: none;
+  border-radius: 10px;
+  background: rgba(18, 10, 20, 0.55);
+  border: 1px solid rgba(255, 170, 80, 0.28);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+#waveBannerTitle {
+  font-size: clamp(20px, 3vw, 30px);
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: var(--accent-2);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+  direction: ltr;
+}
+
+#waveBannerSub {
+  margin-top: 2px;
+  font-size: 13px;
+  color: #ffe9cf;
+  text-shadow: 0 1px 4px #000;
+}
+
+/* ---------------- danger vignette ---------------- */
+#dangerVignette {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 42%, rgba(200, 20, 10, 0.75) 100%);
+}
+
+#dangerVignette.player {
+  background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 42%, rgba(200, 20, 10, 0.75) 100%);
+}
+
+#dangerVignette.bunker {
+  background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 42%, rgba(255, 130, 20, 0.7) 100%);
+}
+
+/* ---------------- bar warning pulses ---------------- */
+#bunkerRow.warn .barLabel,
+#healthRow.warn .barLabel {
+  animation: warnPulse 0.7s ease-in-out infinite;
+}
+
+#bunkerRow.warn .bar { box-shadow: 0 0 10px rgba(255, 140, 30, 0.85); }
+#healthRow.warn .bar { box-shadow: 0 0 10px rgba(255, 40, 30, 0.9); }
+#bunkerRow.warn .barLabel span:last-child { color: #ffb347; }
+#healthRow.warn .barLabel span:last-child { color: #ff6b5c; }
+
+@keyframes warnPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@media (max-width: 640px) {
+  .scoreGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #waveBanner { top: 126px; }
+}
