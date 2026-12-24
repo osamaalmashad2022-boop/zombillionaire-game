@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ZOMBILLIONAIRE — حوّل الزومبي إلى نفط</title>
+</head>
+<body>
+  <!-- ============ LOADING ============ -->
+  <div id="loading">
+    <span class="spinner"></span>
+    <span id="loadingTxt">جارٍ تحميل الصحراء…</span>
+  </div>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud">
+    <div id="topLeft" class="panel">
+      <div id="money">$0</div>
+      <div class="stat">النفط: <b id="hudOil">0</b> جالون</div>
+      <div class="stat">الذخيرة: <b id="hudAmmo">—</b></div>
+    </div>
+
+    <!-- market panel (Part 4) -->
+    <div id="marketPanel" class="panel">
+      <div class="mktHead">
+        <span class="mktBrand">ChevExxon.co</span>
+        <span id="mktPrice">$3.20 / جالون</span>
+      </div>
+      <canvas id="priceChart" width="230" height="74"></canvas>
+      <div class="mktRow" id="mktRange">الأدنى $2.20 · الأعلى $5.80</div>
+      <div class="mktRow">الخزان: <b id="mktTankTxt">0 / 60 جالون</b></div>
+      <div class="mktBar"><i id="mktTankFill"></i></div>
+      <div class="mktRow">سرعة البيع: <b id="mktRate">3.0 جالون/ث</b></div>
+      <div class="mktRow">الرصيد: <b id="mktMoney">$0</b> · إجمالي الأرباح: <b id="mktEarned">$0</b></div>
+      <div id="mktStatus"></div>
+    </div>
+
+    <div id="topRight" class="panel">
+      <div class="barRow" id="bunkerRow">
+        <div class="barLabel"><span>المخبأ BUNKER</span><span id="bunkerTxt">200 / 200</span></div>
+        <div class="bar"><i id="bunkerFill"></i></div>
+      </div>
+      <div class="barRow" id="healthRow">
+        <div class="barLabel"><span>الصحة HEALTH</span><span id="healthTxt">100 / 100</span></div>
+        <div class="bar"><i id="healthFill"></i></div>
+      </div>
+    </div>
+
+    <div id="waveInfo">
+      <div id="waveName">HORDE</div>
+      <div id="waveLeft">0 LEFT</div>
+    </div>
+
+    <div id="waveBanner" class="hidden">
+      <div id="waveBannerTitle"></div>
+      <div id="waveBannerSub"></div>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="hitmarker"></div>
+    <div id="dmgLayer"></div>
+
+    <div id="weaponSlots">
+      <div class="slot active">1 · PISTOL<small>—</small></div>
+      <div class="slot">2 · MACHINE GUN<small>LOCKED</small></div>
+      <div class="slot">3 · SHOTGUN<small>LOCKED</small></div>
+    </div>
+
+    <div id="hint">WASD حركة · Shift جري · R تلقيم · B متجر · Esc إيقاف</div>
+  </div>
+
+  <!-- danger vignette: low player HP / low bunker HP (Part 5) -->
+  <div id="dangerVignette"></div>
+
+  <button id="muteBtn" type="button" title="كتم الصوت" aria-label="كتم الصوت">🔊</button>
+
+  <!-- ============ START SCREEN ============ -->
+  <div id="startScreen" class="overlay">
+    <div class="card">
+      <div class="title">ZOMBILLIONAIRE</div>
+      <div class="sub">حوّل الزومبي إلى نفط… واغتنِ قبل الفجر!</div>
+      <div class="howto">
+        <div>حاصرت الحشد الزومبي حول مخبأك في قلب الصحراء. كل زومبي تقتله يسقط نفطًا. اجمع النفط وسلّه تلقائيًا بسعر السوق.</div>
+        <div>ترقَّ في المتجر: سلاح أقوى، رشاش، مدفع آلي، هاون، خزان أكبر، وسرعة بيع أعلى. لا تدع المخبأ أو صحتك يصلان إلى الصفر.</div>
+        <div><kbd>W A S D</kbd> الحركة · <kbd>Shift</kbd> جري · <kbd>الماوس</kbd> التصويب · <kbd>Click</kbd> إطلاق</div>
+        <div><kbd>R</kbd> تلقيم · <kbd>1 2 3</kbd> الأسلحة · <kbd>B</kbd> المتجر · <kbd>Esc</kbd> إيقاف</div>
+      </div>
+      <div class="row"><button class="btn" id="startBtn" type="button">ابدأ اللعب</button></div>
+      <div class="note">اضغط على الشاشة لقفل مؤشر الماوس أثناء اللعب. اضغط Esc للإيقاف.</div>
+    </div>
+  </div>
+
+  <!-- ============ PAUSE ============ -->
+  <div id="pauseScreen" class="overlay hidden">
+    <div class="card">
+      <div class="title" style="font-size:44px">PAUSED</div>
+      <div class="sub">اللعبة متوقفة مؤقتًا</div>
+      <div id="pauseStats">—</div>
+      <div class="row"><button class="btn" id="resumeBtn" type="button">متابعة اللعب</button></div>
+      <div class="note">اضغط Esc أو انقر على الزر أو في أي مكان فارغ للمتابعة.</div>
+    </div>
+  </div>
+
+  <!-- ============ GAME OVER (Part 5) ============ -->
+  <div id="gameOverScreen" class="overlay hidden">
+    <div class="card">
+      <div class="title">GAME OVER</div>
+      <div class="sub">انتهت اللعبة</div>
+      <div id="goReason"></div>
+      <div class="scoreGrid">
+        <div class="scoreTile"><b id="goWaves">0</b><span>الموجات التي صمدتها</span></div>
+        <div class="scoreTile"><b id="goKills">0</b><span>الزومبي المقتولون</span></div>
+        <div class="scoreTile"><b id="goEarned">$0</b><span>إجمالي الأرباح</span></div>
+        <div class="scoreTile"><b id="goTime">0:00</b><span>الوقت</span></div>
+      </div>
+      <div id="goWave">وصلت إلى الموجة: 0</div>
+      <div class="row"><button class="btn" id="restartBtn" type="button">العب مرة أخرى</button></div>
+      <div class="note">ستبدأ جولة جديدة من الموجة الأولى.</div>
+    </div>
+  </div>
+
+  <!-- ============ SHOP (Part 4) ============ -->
+  <div id="shopPanel" class="shop hidden">
+    <div class="shopCard">
+      <div class="shopHead">
+        <div class="shopTitle">المتجر</div>
+        <div id="shopMoney">$0</div>
+      </div>
+      <div id="shopItems"></div>
+      <div class="shopFoot">
+        <span class="shopHint">اللعبة متوقفة أثناء التسوق — اضغط B أو انقر خارج البطاقة للمتابعة</span>
+        <button id="shopClose" type="button" class="btn small">إغلاق (B)</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
