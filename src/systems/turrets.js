@@ -11,7 +11,19 @@ import { player } from '../player/player.js';
 import { audio } from '../audio/audio.js';
 import { zombies } from './zombies.js';
 import { angleDelta, clamp, rand, TAU } from '../utils/math.js';
-import { makeCanvasTex } from '../utils/textures.js';
+import { makeCanvasTex, rustedMetalTexture } from '../utils/textures.js';
+
+function texSet(set, rx, ry) {
+  const out = {};
+  for (const k of ['map', 'bumpMap', 'roughnessMap']) {
+    if (!set[k]) continue;
+    const t = set[k].clone();
+    t.repeat.set(rx, ry);
+    t.needsUpdate = true;
+    out[k] = t;
+  }
+  return out;
+}
 
 const TURRET = {
   range: 32,
@@ -47,6 +59,7 @@ let flashes = [];
 let tracerCursor = 0;
 let flashCursor = 0;
 let soundT = 0;
+let pulseT = 0;
 
 const _hit = new THREE.Vector3();
 const _mz = new THREE.Vector3();
@@ -79,9 +92,17 @@ export function initTurrets({ scene: sc, world }) {
 
   geoBox = new THREE.BoxGeometry(1, 1, 1);
   geoCyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
-  geoSphere = new THREE.SphereGeometry(0.5, 8, 6);
-  matMetal = new THREE.MeshStandardMaterial({ color: 0x3b4148, metalness: 0.72, roughness: 0.42 });
-  matDark = new THREE.MeshStandardMaterial({ color: 0x1d2024, metalness: 0.35, roughness: 0.7 });
+  geoSphere = new THREE.SphereGeometry(0.5, 10, 8);
+  const rust = rustedMetalTexture();
+  matMetal = new THREE.MeshStandardMaterial({
+    ...texSet(rust, 1, 1), bumpScale: 0.012,
+    color: 0x6a7078, metalness: 0.72, roughness: 0.42,
+  });
+  matMetal.userData.envIntensity = 0.75;
+  matDark = new THREE.MeshStandardMaterial({
+    ...texSet(rust, 1, 1), bumpScale: 0.01,
+    color: 0x2a2d31, metalness: 0.45, roughness: 0.68,
+  });
   matAccent = new THREE.MeshStandardMaterial({
     color: 0xc9782a, metalness: 0.3, roughness: 0.55,
     emissive: 0x2a1504, emissiveIntensity: 0.5,
@@ -89,6 +110,7 @@ export function initTurrets({ scene: sc, world }) {
   matSensor = new THREE.MeshStandardMaterial({
     color: 0x3a1210, emissive: 0xff3b2a, emissiveIntensity: 1.2, roughness: 0.4,
   });
+  pulseT = 0;
 
   // pooled tracer streaks + muzzle flash sprites
   tracers = [];
@@ -130,36 +152,62 @@ function restYawFor(anchor) {
   return Math.atan2(-anchor.x, -anchor.z);
 }
 
-function buildTurret(anchor) {
+function buildTurret(anchor, tier) {
   const root = new THREE.Group();
   root.position.copy(anchor);
+  const heavy = tier >= 2;   // tiers 2-3 get a single heavy barrel look
 
-  // base drum + neck
-  part(root, matMetal, 0, 0.12, 0, 0.4, 0.24, 0.4, 0, 0, 0, geoCyl, true);
-  part(root, matDark, 0, 0.3, 0, 0.2, 0.18, 0.2, 0, 0, 0, geoCyl, false);
+  // armored base ring + base drum + neck
+  part(root, matDark, 0, 0.06, 0, 1.0, 0.12, 1.0, 0, 0, 0, geoCyl, true);
+  part(root, matMetal, 0, 0.15, 0, 0.82, 0.14, 0.82, 0, 0, 0, geoCyl, true);
+  part(root, matMetal, 0, 0.25, 0, 0.4, 0.4, 0.4, 0, 0, 0, geoCyl, true);
+  // 4 armored ring bolts
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    part(root, matAccent, Math.cos(a) * 0.43, 0.24, Math.sin(a) * 0.43, 0.07, 0.07, 0.07, 0, 0, 0, geoCyl, false);
+  }
+  part(root, matDark, 0, 0.42, 0, 0.2, 0.18, 0.2, 0, 0, 0, geoCyl, false);
 
   // swivel head: yaw group -> pitch group -> body, armour, barrels, ammo, sensor
   const yawG = new THREE.Group();
-  yawG.position.set(0, 0.56, 0);
+  yawG.position.set(0, 0.62, 0);
   root.add(yawG);
   const pitchG = new THREE.Group();
   yawG.add(pitchG);
 
-  part(pitchG, matMetal, 0, 0, 0.02, 0.42, 0.3, 0.5, 0, 0, 0, geoBox, true);      // body
-  part(pitchG, matDark, 0, 0.17, 0.02, 0.34, 0.06, 0.42);                         // top plate
-  part(pitchG, matDark, 0.235, -0.02, 0.02, 0.06, 0.24, 0.38);                    // left plate
-  part(pitchG, matDark, -0.235, -0.02, 0.02, 0.06, 0.24, 0.38);                   // right plate
-  part(pitchG, matDark, 0.105, 0.02, -0.48, 0.075, 0.62, 0.075, HALF_PI, 0, 0, geoCyl, true);  // barrel R
-  part(pitchG, matDark, -0.105, 0.02, -0.48, 0.075, 0.62, 0.075, HALF_PI, 0, 0, geoCyl, true); // barrel L
-  part(pitchG, matAccent, 0.105, 0.02, -0.79, 0.1, 0.07, 0.1, HALF_PI, 0, 0, geoCyl, false);   // muzzle brake R
-  part(pitchG, matAccent, -0.105, 0.02, -0.79, 0.1, 0.07, 0.1, HALF_PI, 0, 0, geoCyl, false);  // muzzle brake L
-  part(pitchG, matDark, 0.32, -0.1, 0.12, 0.16, 0.24, 0.3, 0, 0, 0, geoBox, true); // ammo box
-  part(pitchG, matAccent, 0.25, 0.06, 0.06, 0.03, 0.06, 0.14);                    // belt hint
-  part(pitchG, matMetal, -0.14, 0.25, 0.1, 0.03, 0.22, 0.03);                     // antenna
-  part(pitchG, matSensor, -0.14, 0.37, 0.1, 0.055, 0.055, 0.055, 0, 0, 0, geoSphere); // sensor light
+  part(pitchG, matMetal, 0, 0, 0.02, 0.44, 0.32, 0.52, 0, 0, 0, geoBox, true);      // body
+  part(pitchG, matDark, 0, 0.18, 0.02, 0.36, 0.07, 0.44);                         // top plate
+  part(pitchG, matDark, 0.245, -0.02, 0.02, 0.07, 0.26, 0.4);                     // side plate R
+  part(pitchG, matDark, -0.245, -0.02, 0.02, 0.07, 0.26, 0.4);                    // side plate L
+  part(pitchG, matAccent, 0, 0.22, -0.07, 0.2, 0.06, 0.22);                       // top armour badge
+  part(pitchG, matDark, 0, -0.01, -0.27, 0.4, 0.24, 0.08);                        // front shield
+  // barrels
+  if (heavy) {
+    part(pitchG, matDark, 0, 0.02, -0.36, 0.2, 0.34, 0.2, HALF_PI, 0, 0, geoCyl, true);      // barrel shroud
+    part(pitchG, matDark, 0, 0.02, -0.6, 0.13, 0.78, 0.13, HALF_PI, 0, 0, geoCyl, true);      // heavy barrel
+    part(pitchG, matAccent, 0, 0.02, -0.95, 0.18, 0.12, 0.18, HALF_PI, 0, 0, geoCyl, false); // muzzle brake
+  } else {
+    part(pitchG, matDark, 0.105, 0.02, -0.48, 0.075, 0.62, 0.075, HALF_PI, 0, 0, geoCyl, true);  // barrel R
+    part(pitchG, matDark, -0.105, 0.02, -0.48, 0.075, 0.62, 0.075, HALF_PI, 0, 0, geoCyl, true); // barrel L
+    part(pitchG, matAccent, 0.105, 0.02, -0.79, 0.1, 0.07, 0.1, HALF_PI, 0, 0, geoCyl, false);   // muzzle brake R
+    part(pitchG, matAccent, -0.105, 0.02, -0.79, 0.1, 0.07, 0.1, HALF_PI, 0, 0, geoCyl, false);  // muzzle brake L
+  }
+  // ammo belt box + feed chute + belt links
+  part(pitchG, matDark, 0.34, -0.1, 0.12, 0.18, 0.26, 0.32, 0, 0, 0, geoBox, true);
+  part(pitchG, matAccent, 0.26, 0.04, 0.1, 0.04, 0.06, 0.16);
+  for (let i = 0; i < 3; i++) {
+    part(pitchG, matAccent, 0.25 + i * 0.012, 0.08 - i * 0.05, 0.03 - i * 0.04, 0.03, 0.035, 0.03);
+  }
+  // antenna + sensor housing + pulsing ember eye
+  part(pitchG, matMetal, -0.14, 0.26, 0.1, 0.03, 0.24, 0.03);
+  part(pitchG, matDark, -0.14, 0.4, 0.08, 0.1, 0.1, 0.12, 0, 0, 0, geoBox);
+  const sensorMat = matSensor.clone();
+  part(pitchG, matMetal, -0.14, 0.4, 0.1, 0.02, 0.065, 0.065, 0, 0, 0, geoSphere);
+  const eye = part(pitchG, sensorMat, -0.14, 0.4, 0.15, 0.07, 0.07, 0.07, 0, 0, 0, geoSphere);
+  eye.material = sensorMat;
 
   const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0.02, -0.84);
+  muzzle.position.set(0, 0.02, heavy ? -1.02 : -0.84);
   pitchG.add(muzzle);
 
   const restYaw = restYawFor(anchor);
@@ -167,7 +215,7 @@ function buildTurret(anchor) {
 
   scene.add(root);
   return {
-    root, yawG, pitchG, muzzle,
+    root, yawG, pitchG, muzzle, sensorMat,
     pos: anchor.clone(),
     yaw: restYaw,
     pitch: 0,
@@ -175,6 +223,7 @@ function buildTurret(anchor) {
     target: null,
     retargetT: Math.random() * TURRET.retargetEvery,
     fireT: 0,
+    recoil: 0,
   };
 }
 
@@ -182,7 +231,7 @@ export function addTurret() {
   if (!ready || !scene || turrets.length >= maxTurrets()) return false;
   const anchor = anchors[turrets.length];
   if (!anchor) return false;
-  turrets.push(buildTurret(anchor));
+  turrets.push(buildTurret(anchor, turrets.length));
   return true;
 }
 
@@ -211,6 +260,7 @@ export function resetTurrets() {
   tracerCursor = 0;
   flashCursor = 0;
   soundT = 0;
+  pulseT = 0;
 }
 
 // ---------------- targeting + effects ----------------
@@ -285,6 +335,7 @@ function updateTurretFx(dt) {
 export function updateTurrets(dt) {
   updateTurretFx(dt);
   if (!turrets.length) return;
+  pulseT += dt;
   if (soundT > 0) soundT -= dt;
   const px = player.pos.x, pz = player.pos.z;
   const snd2 = TURRET.soundRange * TURRET.soundRange;
@@ -328,6 +379,17 @@ export function updateTurrets(dt) {
     t.yawG.rotation.y = t.yaw;
     t.pitchG.rotation.x = t.pitch;
 
+    // Part 5 visual: sensor eye pulses fast while tracking, slow when idle
+    if (t.sensorMat) {
+      t.sensorMat.emissiveIntensity = hasTarget
+        ? 1.5 + 0.55 * Math.sin(pulseT * 13)
+        : 0.75 + 0.25 * Math.sin(pulseT * 2.2 + t.pos.x);
+    }
+    // Part 5 visual: head recoil kick on fire (decays to rest)
+    if (t.recoil > 0.001) t.recoil *= Math.exp(-20 * dt);
+    else t.recoil = 0;
+    t.pitchG.position.z = t.recoil * 0.05;
+
     if (!hasTarget) {
       t.fireT = 0;
       continue;
@@ -339,6 +401,7 @@ export function updateTurrets(dt) {
       t.fireT = TURRET.fireInterval;
       _hit.set(z.pos.x, chestY, z.pos.z);
       zombies.damage(z, TURRET.damage, _hit);
+      t.recoil = 1;
       t.muzzle.getWorldPosition(_mz);
       spawnTracer(_mz, _hit);
       spawnFlash(_mz);

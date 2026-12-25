@@ -53,6 +53,13 @@ let ready = false;
 let scene = null;
 let ground = null;
 let mortarX = 0, mortarY = 0, mortarZ = 0;
+// Part 5 visual only: tube recoil slide on launch (no ballistic change)
+let mortarTube = null;
+let mortarRest = null;
+let mortarAxis = null;
+let recoilT = 0;
+const RECOIL_TIME = 0.24;
+const RECOIL_KICK = 0.14;
 
 let shells = [];
 let smoke = [];
@@ -117,6 +124,10 @@ export function initMortar({ scene: sc, world }) {
   mortarX = mp ? mp.x : -5.4;
   mortarY = mp ? mp.y : 0;
   mortarZ = mp ? mp.z : 8.4;
+  mortarTube = world && world.mortarTube ? world.mortarTube : null;
+  mortarRest = mortarTube && mortarTube.userData.rest ? mortarTube.userData.rest : null;
+  mortarAxis = mortarTube && mortarTube.userData.axis ? mortarTube.userData.axis : null;
+  recoilT = 0;
 
   // shared geometries / materials
   const geo = {
@@ -224,6 +235,8 @@ export function resetMortar() {
   lightT = 0;
   sndT = 0;
   shellCursor = 0;
+  recoilT = 0;
+  if (mortarTube && mortarRest) mortarTube.position.copy(mortarRest);
   for (let i = 0; i < shells.length; i++) {
     shells[i].active = false;
     shells[i].group.visible = false;
@@ -295,6 +308,7 @@ function launch(tune, tx, tz) {
   s.arcH = Math.max(1, s.from.y + ARC_HEIGHT - (s.from.y + s.to.y) * 0.5);
   s.group.position.copy(s.from);
   s.group.visible = true;
+  recoilT = RECOIL_TIME;   // Part 5 visual: kick the tube back
   spawnSmoke(s.from.x, s.from.y, s.from.z, 0.35, 0.9, 0.6, 0.8, 0.3);
 }
 
@@ -451,6 +465,18 @@ function updateShells(dt) {
 
 function updateFx(dt) {
   if (sndT > 0) sndT -= dt;
+
+  // Part 5 visual only: mortar tube recoil slide (quick kick, slow return)
+  if (mortarTube && mortarRest && mortarAxis) {
+    if (recoilT > 0) {
+      recoilT = Math.max(0, recoilT - dt);
+      const q = 1 - recoilT / RECOIL_TIME;
+      const d = q < 0.2 ? (q / 0.2) : 1 - (q - 0.2) / 0.8;
+      mortarTube.position.copy(mortarRest).addScaledVector(mortarAxis, -RECOIL_KICK * d);
+    } else {
+      mortarTube.position.copy(mortarRest);
+    }
+  }
 
   // light decay
   if (light) {

@@ -11,6 +11,7 @@ import { state } from '../state.js';
 import { CFG } from '../config.js';
 import { player } from '../player/player.js';
 import { keys, mouse, startGame, resumeGame } from '../player/controls.js';
+import { resetPlayerMotion } from '../player/movement.js';
 import { groundHeight } from '../world/terrain.js';
 import { zombies } from './zombies.js';
 import { skipBreak } from '../zombies/waves.js';
@@ -80,6 +81,7 @@ export function restartRun() {
   player.recoil = 0;
   player.recoilApplied = 0;
   player.shake = 0;
+  resetPlayerMotion();
 
   // run counters and HP (economy/weapons/zombies reset via onGameStart)
   state.time = 0;

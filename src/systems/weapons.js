@@ -7,7 +7,10 @@
 // =====================================================================
 import * as THREE from 'three';
 import { registerSystem } from '../core/systems.js';
+import { CFG } from '../config.js';
+import { player } from '../player/player.js';
 import { keys, mouse } from '../player/controls.js';
+import { clamp, lerp } from '../utils/math.js';
 import { audio } from '../audio/audio.js';
 import { WEAPON_DEFS, WEAPON_ORDER, FIRE_TUNING } from '../weapons/defs.js';
 import { buildViewModels } from '../weapons/model.js';
@@ -25,8 +28,10 @@ const NUMPAD_KEYS = ['Numpad1', 'Numpad2', 'Numpad3'];
 let viewRoot = null;
 let rigs = null;
 const _muzzle = new THREE.Vector3();
+const _eject = new THREE.Vector3();
 const digitPrev = [false, false, false];
 let rPrev = false;
+let crossEl = null;
 
 // Live state. hud.js reads { currentId, reloading, mags } from here.
 const ws = {
@@ -43,6 +48,15 @@ const ws = {
   swapTo: '',
   swapLower: 0,       // 0..1 pose for the viewmodel
   semiQueued: false,  // a semi-auto click arrived via onFire()
+  // Part 3 additions: ADS spring, camera-recoil recovery, MG spray, FOV punch
+  ads: false,
+  adsK: 0,            // 0..1 spring value (slight overshoot settle)
+  adsV: 0,
+  rcPitch: 0,         // recoil kick still to recover
+  rcYaw: 0,
+  spray: 0,           // consecutive MG shots
+  sprayT: 0,
+  punchT: 0,          // shotgun FOV punch timer
 };
 
 // ---------------- internal helpers ----------------
@@ -76,6 +90,19 @@ function resetState() {
   ws.swapTo = '';
   ws.swapLower = 0;
   ws.semiQueued = false;
+  ws.ads = false;
+  ws.adsK = 0;
+  ws.adsV = 0;
+  ws.rcPitch = 0;
+  ws.rcYaw = 0;
+  ws.spray = 0;
+  ws.sprayT = 0;
+  ws.punchT = 0;
+  player.adsK = 0;
+  if (crossEl) {
+    crossEl._op = 0.9;
+    crossEl.style.opacity = '0.9';
+  }
   for (let i = 0; i < 3; i++) digitPrev[i] = false;
   rPrev = false;
   showRig('pistol');
@@ -108,9 +135,10 @@ function startSwap(id) {
     }
     return false;
   }
-  // switching cancels a reload without refilling ammo
+  // switching cancels a reload and ADS without refilling ammo
   ws.reloading = false;
   ws.reloadT = 0;
+  ws.ads = false;
   ws.swapping = true;
   ws.swapT = 0;
   ws.swapTo = id;
@@ -139,20 +167,37 @@ function tryFire() {
   ws.mags[id]--;
   ws.cooldown = Math.max(0.01, def.fireInterval);
 
-  const spread = computeSpread(def);
+  // ADS tightens the cone (spread x0.35 at full aim)
+  const spread = computeSpread(def) * (1 - (1 - FIRE_TUNING.adsSpread) * clamp(player.adsK, 0, 1));
   const shot = fireShot(def, spread);
+  // Part 4: a shot while sprinting breaks sprint for 0.4 s
+  if (player.sprinting) player.sprintBreakT = CFG.sprintBreakTime;
+  // camera kick: apply, then track it so 70% recovers over 0.25 s
+  const p0 = player.pitch, y0 = player.yaw;
   applyRecoil(def);
+  ws.rcPitch += player.pitch - p0;
+  ws.rcYaw += player.yaw - y0;
+  // MG: growing horizontal wander while spraying
+  if (def.mode === 'auto') {
+    ws.spray = Math.min(14, ws.spray + 1);
+    ws.sprayT = 0.16;
+    player.yaw += (Math.random() - 0.5) * 2 * def.recoilYaw * (0.35 + ws.spray * 0.14);
+  }
+  if (def.fovPunch > 0) ws.punchT = FIRE_TUNING.fovPunchTime;
   triggerFireVM(def);
   audio.play(def.sound);
 
-  // muzzle world position from the current viewmodel pose
+  // muzzle + ejection port world positions from the current viewmodel pose
   viewRoot.updateMatrixWorld(true);
   rigs[id].muzzle.getWorldPosition(_muzzle);
+  if (rigs[id].eject) rigs[id].eject.getWorldPosition(_eject);
   spawnShotFx({
     muzzle: _muzzle,
     results: shot.results,
     anyHit: shot.anyHit,
     anyKill: shot.anyKill,
+    weaponId: id,
+    eject: rigs[id].eject ? _eject : null,
   });
 
   if (shot.anyHit) audio.play(shot.anyHead ? 'headshot' : 'hit');
@@ -241,6 +286,46 @@ function update(dt) {
     ws.swapLower = 0;
   }
 
+  // ---- recoil recovery: 70% of the camera kick over 0.25 s ----
+  if (ws.rcPitch !== 0 || ws.rcYaw !== 0) {
+    const kR = -Math.log(1 - FIRE_TUNING.recoilRecover) / FIRE_TUNING.recoilRecoverTime;
+    const dec = Math.exp(-kR * dt);
+    const np = ws.rcPitch * dec;
+    const ny = ws.rcYaw * dec;
+    const dp = ws.rcPitch - np;
+    const dy = ws.rcYaw - ny;
+    ws.rcPitch = Math.abs(np) < 1e-5 ? 0 : np;
+    ws.rcYaw = Math.abs(ny) < 1e-5 ? 0 : ny;
+    player.pitch = clamp(player.pitch - dp, -FIRE_TUNING.pitchLimit, FIRE_TUNING.pitchLimit);
+    player.yaw -= dy;
+  }
+  if (ws.sprayT > 0) {
+    ws.sprayT -= dt;
+    if (ws.sprayT <= 0) ws.spray = 0;
+  }
+
+  // ---- ADS: right-mouse hold, cancels while sprinting / reloading / swapping ----
+  const curDef = WEAPON_DEFS[ws.currentId];
+  const canAds = !!mouse.right && !ws.swapping && !ws.reloading && !player.sprinting
+    && !!curDef && !!curDef.unlocked;
+  const adsTarget = canAds ? 1 : 0;
+  // spring: 0.16 s transition with a slight overshoot settle
+  const wA = 22, zA = 0.72;
+  const steps = dt > 0.02 ? Math.ceil(dt / 0.02) : 1;
+  const h = dt / steps;
+  for (let s = 0; s < steps; s++) {
+    const acc = wA * wA * (adsTarget - ws.adsK) - 2 * zA * wA * ws.adsV;
+    ws.adsV += acc * h;
+    ws.adsK += ws.adsV * h;
+  }
+  if (Math.abs(ws.adsK - adsTarget) < 0.0015 && Math.abs(ws.adsV) < 0.02) {
+    ws.adsK = adsTarget;
+    ws.adsV = 0;
+  }
+  const adsK = clamp(ws.adsK, 0, 1);
+  ws.ads = adsTarget === 1;
+  player.adsK = adsK;
+
   // ---- input ----
   for (let i = 0; i < WEAPON_ORDER.length; i++) {
     const down = !!(keys[DIGIT_KEYS[i]] || keys[NUMPAD_KEYS[i]]);
@@ -281,6 +366,26 @@ function update(dt) {
     }
   }
 
+  // ---- ADS FOV (pistol 62, mg / shotgun 58) + shotgun FOV punch ----
+  if (ws.punchT > 0) ws.punchT = Math.max(0, ws.punchT - dt);
+  const punch = FIRE_TUNING.fovPunchTime > 0 ? ws.punchT / FIRE_TUNING.fovPunchTime : 0;
+  if (adsK > 0.002 || punch > 0.001) {
+    const def0 = WEAPON_DEFS[ws.currentId];
+    const baseF = CFG.fovBase;
+    const adsF = def0 && def0.adsFov ? def0.adsFov : baseF;
+    player.fov = lerp(baseF, adsF, adsK) + (def0 && def0.fovPunch ? def0.fovPunch : 0) * punch;
+  }
+
+  // ---- crosshair fades out while aiming ----
+  if (!crossEl) crossEl = document.getElementById('crosshair');
+  if (crossEl) {
+    const op = Math.round(0.9 * (1 - adsK) * 100) / 100;
+    if (crossEl._op !== op) {
+      crossEl._op = op;
+      crossEl.style.opacity = String(op);
+    }
+  }
+
   // ---- effects, viewmodel, HUD ----
   updateEffects(dt);
   const def = WEAPON_DEFS[ws.currentId];
@@ -289,6 +394,7 @@ function update(dt) {
     reloading: ws.reloading,
     reloadP,
     swapLower: ws.swapLower,
+    adsK,
   });
   updateWeaponHUD(ws);
 }
