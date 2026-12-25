@@ -72,11 +72,11 @@ export function beginWave(n) {
   waves.spawnIndex = 0;
   waves.spawnT = ZOMBIE_TUNING.firstSpawnDelay;
   waves.breakT = 0;
-  waves.bannerT = 2.4;
+  waves.bannerT = 1.6; // Part 6: shorter banner display
   state.wave = n;
 }
 
-// Wave banner: start banner (2.4 s) or break countdown, whichever applies.
+// Wave banner: start banner (1.6 s) or break countdown, whichever applies.
 function updateBannerHUD(dt) {
   const banner = dom('banner');
   if (!banner) return;

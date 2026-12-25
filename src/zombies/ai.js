@@ -10,6 +10,7 @@ import { angleDelta, clamp } from '../utils/math.js';
 import { ZOMBIE_TUNING } from './types.js';
 import {
   aliveList, releaseZombie, setZombieShadow, groundAt, tickGroan, tryGroan,
+  beginZombieCull, cullZombie, updateZombieLod,
 } from './pool.js';
 import { collideWorld } from '../world/collision.js';
 import { animateZombie, animateDying } from './animation.js';
@@ -84,12 +85,18 @@ function separateZombies() {
 // ---------- per-frame zombie update ----------
 export function updateZombies(dt) {
   tickGroan(dt);
+  beginZombieCull();
   const yawK = 1 - Math.exp(-8 * dt);
   const aggro2 = ZOMBIE_TUNING.aggroDist * ZOMBIE_TUNING.aggroDist;
   const shadow2 = ZOMBIE_TUNING.shadowDist * ZOMBIE_TUNING.shadowDist;
 
   for (let i = aliveList.length - 1; i >= 0; i--) {
     const z = aliveList[i];
+
+    // Part 6: one root sphere frustum test + distance LOD per zombie
+    const ldx = z.pos.x - player.pos.x, ldz = z.pos.z - player.pos.z;
+    updateZombieLod(z, ldx * ldx + ldz * ldz);
+    cullZombie(z);
 
     // hit flash, flinch and stagger decay
     if (z.flash > 0) {
@@ -160,6 +167,13 @@ export function updateZombies(dt) {
           if (dx * dx + dz * dz <= reach * reach) {
             state.playerHP = Math.max(0, state.playerHP - z.dmgPlayer);
             player.shake = Math.min(1.4, player.shake + 0.5);
+            // Part 4: damage direction for the HUD arc (angle relative to view)
+            const sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
+            const ax = -dx, az = -dz;   // player -> attacker
+            const fwd = ax * (-sinY) + az * (-cosY);
+            const right = ax * cosY + az * (-sinY);
+            player.damageDir = Math.atan2(right, fwd);
+            player.damageT = 0.8;
           }
         } else if (atkInRange) {
           state.bunkerHP = Math.max(0, state.bunkerHP - z.dmgBunker);
