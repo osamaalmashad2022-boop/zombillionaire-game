@@ -27,12 +27,12 @@
         <span id="mktPrice">$3.20 / جالون</span>
       </div>
       <canvas id="priceChart" width="230" height="74"></canvas>
-      <div class="mktRow" id="mktRange">الأدنى $2.20 · الأعلى $5.80</div>
-      <div class="mktRow">الخزان: <b id="mktTankTxt">0 / 60 جالون</b></div>
+      <div class="mktRow mktHideSm" id="mktRange">الأدنى $2.20 · الأعلى $5.80</div>
+      <div class="mktRow mktTankRow">الخزان: <b id="mktTankTxt">0 / 60 جالون</b></div>
       <div class="mktBar"><i id="mktTankFill"></i></div>
-      <div class="mktRow">سرعة البيع: <b id="mktRate">3.0 جالون/ث</b></div>
-      <div class="mktRow">الرصيد: <b id="mktMoney">$0</b> · إجمالي الأرباح: <b id="mktEarned">$0</b></div>
-      <div id="mktStatus"></div>
+      <div class="mktRow mktHideSm" id="mktSellRow">سرعة البيع: <b id="mktRate">3.0 جالون/ث</b></div>
+      <div class="mktRow mktHideSm" id="mktBalanceRow">الرصيد: <b id="mktMoney">$0</b> · إجمالي الأرباح: <b id="mktEarned">$0</b></div>
+      <div id="mktStatus" class="mktHideSm"></div>
     </div>
 
     <div id="topRight" class="panel">
@@ -56,7 +56,7 @@
       <div id="waveBannerSub"></div>
     </div>
 
-    <div id="crosshair"></div>
+    <div id="crosshair"><i></i><i></i><i></i><i></i></div>
     <div id="hitmarker"></div>
     <div id="dmgLayer"></div>
 
@@ -66,11 +66,16 @@
       <div class="slot">3 · SHOTGUN<small>LOCKED</small></div>
     </div>
 
-    <div id="hint">WASD حركة · Shift جري · R تلقيم · B متجر · Esc إيقاف</div>
+    <div id="hint">WASD حركة · Shift جري · RMB تصويب · Space قفز · C انخفاض · R تلقيم · B متجر · Esc إيقاف</div>
   </div>
 
   <!-- danger vignette: low player HP / low bunker HP (Part 5) -->
   <div id="dangerVignette"></div>
+
+  <!-- Part 4 overlays: damage direction arc, sprint vignette, low-HP heartbeat -->
+  <div id="sprintVignette"></div>
+  <div id="damageArc"><i></i></div>
+  <div id="heartbeatVignette"></div>
 
   <button id="muteBtn" type="button" title="كتم الصوت" aria-label="كتم الصوت">🔊</button>
 
@@ -82,8 +87,8 @@
       <div class="howto">
         <div>حاصرت الحشد الزومبي حول مخبأك في قلب الصحراء. كل زومبي تقتله يسقط نفطًا. اجمع النفط وسلّه تلقائيًا بسعر السوق.</div>
         <div>ترقَّ في المتجر: سلاح أقوى، رشاش، مدفع آلي، هاون، خزان أكبر، وسرعة بيع أعلى. لا تدع المخبأ أو صحتك يصلان إلى الصفر.</div>
-        <div><kbd>W A S D</kbd> الحركة · <kbd>Shift</kbd> جري · <kbd>الماوس</kbd> التصويب · <kbd>Click</kbd> إطلاق</div>
-        <div><kbd>R</kbd> تلقيم · <kbd>1 2 3</kbd> الأسلحة · <kbd>B</kbd> المتجر · <kbd>Esc</kbd> إيقاف</div>
+        <div><kbd>W A S D</kbd> الحركة · <kbd>Shift</kbd> جري · <kbd>RMB</kbd> تصويب · <kbd>Space</kbd> قفز · <kbd>C</kbd> انخفاض</div>
+        <div><kbd>الماوس</kbd> التصويب · <kbd>Click</kbd> إطلاق · <kbd>R</kbd> تلقيم · <kbd>1 2 3</kbd> الأسلحة · <kbd>B</kbd> المتجر · <kbd>Esc</kbd> إيقاف</div>
       </div>
       <div class="row"><button class="btn" id="startBtn" type="button">ابدأ اللعب</button></div>
       <div class="note">اضغط على الشاشة لقفل مؤشر الماوس أثناء اللعب. اضغط Esc للإيقاف.</div>
