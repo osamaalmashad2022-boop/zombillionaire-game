@@ -2,6 +2,7 @@
 // WebGL renderer: quality settings, canvas append, safe failure path.
 // =====================================================================
 import * as THREE from 'three';
+import { VISUAL } from '../config.js';
 
 function showFatal(message) {
   const loading = document.getElementById('loading');
@@ -27,16 +28,23 @@ export function createRenderer(container) {
     return null;
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  setPixelCap(renderer, 1.5);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = VISUAL.exposure;
 
   container.appendChild(renderer.domElement);
   renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 
   return renderer;
+}
+
+// Part 6: pixel-ratio cap used by the adaptive quality steps. Uses the native
+// device pixel ratio when it is already below the cap (min(dpr, cap)).
+export function setPixelCap(renderer, cap) {
+  const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+  renderer.setPixelRatio(Math.min(dpr, cap));
+  renderer.setSize(window.innerWidth, window.innerHeight);
 }

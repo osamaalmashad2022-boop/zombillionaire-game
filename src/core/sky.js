@@ -9,6 +9,26 @@ import { makeCanvasTex } from '../utils/textures.js';
 
 let rig = null;
 let sunDisc = null;
+let skyMat = null;
+let clouds = [];
+let skyTime = 0;
+let lastNow = 0;
+
+// soft sun disc with a thin, bright rim at its edge
+function makeSunDiscTex() {
+  return makeCanvasTex(256, 256, (c, w, h) => {
+    c.clearRect(0, 0, w, h);
+    const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    g.addColorStop(0.0, 'rgba(255,246,216,1)');
+    g.addColorStop(0.78, 'rgba(255,242,206,1)');
+    g.addColorStop(0.885, 'rgba(255,250,226,1)');
+    g.addColorStop(0.935, 'rgba(255,255,246,1)');
+    g.addColorStop(0.968, 'rgba(255,244,214,0.92)');
+    g.addColorStop(1.0, 'rgba(255,226,180,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+  });
+}
 
 // radial glow sprite with a crisp core
 function makeGlowTex() {
@@ -55,7 +75,7 @@ export function createSky(scene) {
   rig.name = 'skyRig';
 
   // --- gradient dome (rendered from the inside, no fog, no depth write) ---
-  const skyMat = new THREE.ShaderMaterial({
+  skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
@@ -66,6 +86,7 @@ export function createSky(scene) {
       uHorizon: { value: new THREE.Color(0xff9a5e) },
       uSunColor: { value: new THREE.Color(0xffd49a) },
       uSunDir: { value: SUN_DIR.clone() },
+      uTime: { value: 0 },
     },
     vertexShader: /* glsl */`
       varying vec3 vDir;
@@ -80,7 +101,14 @@ export function createSky(scene) {
       uniform vec3 uHorizon;
       uniform vec3 uSunColor;
       uniform vec3 uSunDir;
+      uniform float uTime;
       varying vec3 vDir;
+
+      float hash13(vec3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.zyx + 31.32);
+        return fract((p.x + p.y) * p.z);
+      }
 
       void main() {
         vec3 d = normalize(vDir);
@@ -89,6 +117,18 @@ export function createSky(scene) {
         vec3 col = mix(uHorizon, uMid, smoothstep(0.01, 0.26, h));
         col = mix(col, uTop, smoothstep(0.22, 0.82, h));
         col = mix(uHorizon, col, smoothstep(-0.08, 0.02, h));
+        // faint stars in the upper dome (hash sparkle above h > 0.45)
+        if (h > 0.45) {
+          vec3 sp = d * 170.0;
+          vec3 cell = floor(sp);
+          vec3 fp = fract(sp) - 0.5;
+          float rnd = hash13(cell);
+          float starOn = step(0.9935, rnd);
+          float tw = 0.65 + 0.35 * sin(uTime * (1.2 + rnd * 4.0) + rnd * 60.0);
+          float core = 1.0 - smoothstep(0.02, 0.34, length(fp));
+          float star = starOn * core * tw * smoothstep(0.45, 0.78, h);
+          col += vec3(1.0, 0.94, 0.86) * star * 0.5;
+        }
         // warm scatter around the sun
         float sd = max(dot(d, uSunDir), 0.0);
         col += uSunColor * pow(sd, 9.0) * 0.42;
@@ -108,7 +148,10 @@ export function createSky(scene) {
   const sunPos = SUN_DIR.clone().multiplyScalar(640);
   sunDisc = new THREE.Mesh(
     new THREE.CircleGeometry(52, 40),
-    new THREE.MeshBasicMaterial({ color: 0xfff2c4, fog: false, toneMapped: false, depthWrite: false })
+    new THREE.MeshBasicMaterial({
+      map: makeSunDiscTex(), color: 0xffffff, transparent: true,
+      fog: false, toneMapped: false, depthWrite: false,
+    })
   );
   sunDisc.renderOrder = -9;
   sunDisc.position.copy(sunPos);
@@ -137,6 +180,7 @@ export function createSky(scene) {
     { x: 400, y: 215, z: 320, sx: 500, sy: 125, color: 0xd89ad0, opacity: 0.32, seed: 9 },
     { x: 40, y: 310, z: 520, sx: 620, sy: 150, color: 0xff9e8c, opacity: 0.36, seed: 11 },
   ];
+  clouds = [];
   for (const cd of cloudDefs) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({
       map: makeCloudTex(cd.seed),
@@ -150,16 +194,39 @@ export function createSky(scene) {
     s.position.set(cd.x, cd.y, cd.z);
     s.scale.set(cd.sx, cd.sy, 1);
     s.renderOrder = -7;
+    s.userData.baseX = cd.x;
     rig.add(s);
+    clouds.push(s);
   }
 
   scene.add(rig);
+  skyTime = 0;
+  lastNow = performance.now() * 0.001;
   return { rig, dome, sunDisc, glow };
 }
 
 // Keeps the sky, sun and glow centred on the camera (called every frame).
+// Also drifts the cloud sprites slowly and wraps them around.
 export function updateSky(camera) {
   if (!rig) return;
+  const now = performance.now() * 0.001;
+  const dt = Math.min(0.1, Math.max(0, now - lastNow));
+  lastNow = now;
+  skyTime += dt;
+
   rig.position.copy(camera.position);
   if (sunDisc) sunDisc.lookAt(camera.position);
+  if (skyMat) skyMat.uniforms.uTime.value = skyTime;
+
+  // slow cloud drift: offset sprite x by time * 0.6, wrap inside a 1400 m span
+  if (clouds.length) {
+    const SPAN = 1400, HALF = SPAN * 0.5;
+    const drift = skyTime * 0.6;
+    for (let i = 0; i < clouds.length; i++) {
+      const s = clouds[i];
+      let x = s.userData.baseX + drift;
+      x = (((x + HALF) % SPAN) + SPAN) % SPAN - HALF;
+      s.position.x = x;
+    }
+  }
 }
