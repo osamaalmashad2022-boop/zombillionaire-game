@@ -66,13 +66,49 @@ export function initScreens(handlers) {
   }
 }
 
+let countRaf = 0;
+
+function stopCountUp() {
+  if (countRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(countRaf);
+  countRaf = 0;
+}
+
+// Part 6: game-over stats count up (ease-out cubic). Reduced motion = final values.
+function runCountUp(targets, duration) {
+  stopCountUp();
+  const reduce = typeof window !== 'undefined' && window.matchMedia
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || typeof requestAnimationFrame !== 'function') {
+    for (let i = 0; i < targets.length; i++) targets[i].el.textContent = targets[i].fmt(targets[i].val);
+    return;
+  }
+  const start = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const tick = now => {
+    const t = Math.min(1, Math.max(0, (now - start) / duration));
+    const p = 1 - Math.pow(1 - t, 3);
+    for (let i = 0; i < targets.length; i++) {
+      const s = targets[i];
+      s.el.textContent = s.fmt(s.val * p);
+    }
+    if (t < 1) {
+      countRaf = requestAnimationFrame(tick);
+    } else {
+      countRaf = 0;
+      for (let i = 0; i < targets.length; i++) targets[i].el.textContent = targets[i].fmt(targets[i].val);
+    }
+  };
+  countRaf = requestAnimationFrame(tick);
+}
+
 export function showMenu() {
+  stopCountUp();
   if (el.start) el.start.classList.remove('hidden');
   if (el.pause) el.pause.classList.add('hidden');
   if (el.over) el.over.classList.add('hidden');
 }
 
 export function showPlaying() {
+  stopCountUp();
   if (el.start) el.start.classList.add('hidden');
   if (el.pause) el.pause.classList.add('hidden');
   if (el.over) el.over.classList.add('hidden');
@@ -105,10 +141,24 @@ export function showGameOver(score) {
     if (e) e.textContent = txt;
   };
   set('goReason', score.reason || '');
-  set('goWaves', String(Math.max(0, score.waves | 0)));
-  set('goKills', String(Math.max(0, score.kills | 0)));
-  set('goEarned', '$' + Math.floor(score.earned || 0).toLocaleString('en-US'));
-  set('goTime', fmtTime(score.time));
   set('goWave', 'وصلت إلى الموجة: ' + Math.max(0, score.waveReached | 0));
+
+  const waves = Math.max(0, score.waves | 0);
+  const kills = Math.max(0, score.kills | 0);
+  const earned = Math.max(0, score.earned || 0);
+  const time = Math.max(0, score.time || 0);
+  const targets = [];
+  const add = (id, val, fmt) => {
+    const e = document.getElementById(id);
+    if (!e) return;
+    e.textContent = fmt(0);
+    targets.push({ el: e, val, fmt });
+  };
+  add('goWaves', waves, v => String(Math.round(v)));
+  add('goKills', kills, v => String(Math.round(v)));
+  add('goEarned', earned, v => '$' + Math.floor(v).toLocaleString('en-US'));
+  add('goTime', time, v => fmtTime(v));
+  runCountUp(targets, 1100);
+
   if (el.over) el.over.classList.remove('hidden');
 }

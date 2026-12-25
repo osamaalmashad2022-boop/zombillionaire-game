@@ -12,6 +12,17 @@ export const FIRE_TUNING = {
   emptyCooldown: 0.25,  // dry-fire click cooldown
   pitchLimit: 1.45,     // same clamp as mouse look in controls.js
   pelletMax: 16,        // hard cap for def.pellets
+  // Part 3 visual / ADS tuning (no combat stat changes)
+  adsSens: 0.55,        // look sensitivity multiplier while aiming
+  adsSpeed: 0.55,       // move speed multiplier while aiming
+  adsSpread: 0.35,      // spread multiplier while aiming
+  adsTime: 0.16,        // seconds for the aim transition
+  recoilRecover: 0.7,   // share of the camera kick that recovers
+  recoilRecoverTime: 0.25,
+  fovPunchTime: 0.12,   // shotgun FOV punch duration
+  slowMoScale: 0.85,    // headshot-kill slow motion
+  slowMoTime: 0.12,
+  slowMoCooldown: 1.0,
 };
 
 export const WEAPON_DEFS = {
@@ -30,7 +41,7 @@ export const WEAPON_DEFS = {
     range: 120,
     spread: 0.004,
     moveSpreadPenalty: 0,
-    sprintSpreadPenalty: 0,
+    sprintSpreadPenalty: 0.01,   // Part 4: firing while sprinting
     recoilPitch: 0.012,
     recoilYaw: 0.004,
     sound: 'pistol',
@@ -41,6 +52,11 @@ export const WEAPON_DEFS = {
     vmKickRoll: 0.05,
     vmRecover: 16,
     muzzle: [0, 0.046, -0.215],
+    // ADS pose of the viewRoot in camera space (sights on the crosshair)
+    adsPos: [0, -0.089, -0.36],   // rear sight top 0.090, front post 0.092, dot 0.087
+    adsFov: 62,
+    fovPunch: 0,
+    eject: [0.034, 0.062, -0.01],
   },
 
   mg: {
@@ -68,6 +84,10 @@ export const WEAPON_DEFS = {
     vmKickRoll: 0.03,
     vmRecover: 14,
     muzzle: [0, 0.034, -0.55],
+    adsPos: [0, -0.093, -0.33],   // drum ring centre 0.093, front post top 0.093
+    adsFov: 58,
+    fovPunch: 0,
+    eject: [0.036, 0.052, -0.06],
   },
 
   shotgun: {
@@ -85,7 +105,7 @@ export const WEAPON_DEFS = {
     range: 40,
     spread: 0.07,
     moveSpreadPenalty: 0,
-    sprintSpreadPenalty: 0,
+    sprintSpreadPenalty: 0.03,   // Part 4: firing while sprinting
     recoilPitch: 0.038,
     recoilYaw: 0.008,
     sound: 'shotgun',
@@ -95,5 +115,9 @@ export const WEAPON_DEFS = {
     vmKickRoll: 0.09,
     vmRecover: 9,
     muzzle: [0, 0.046, -0.61],
+    adsPos: [0, -0.068, -0.33],   // bead sight centre 0.068, barrel top 0.062
+    adsFov: 58,
+    fovPunch: 4,          // 72 -> 76 FOV punch for 0.12 s on each shot
+    eject: [0.032, 0.042, 0.01],
   },
 };

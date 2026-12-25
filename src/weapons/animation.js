@@ -1,8 +1,9 @@
 // =====================================================================
 // Viewmodel animation (Part 3): idle sway + bob, recoil spring, moving
-// weapon parts (slide / bolt / pump), reload choreography and swap raise
-// / lower. Poses are procedural; no keyframes. Weapons systems calls
-// triggerFireVM() on each shot and updateVM() once per frame.
+// weapon parts (slide / bolt / pump), reload choreography (left hand
+// leaves the grip to grab the magazine, gun rolls toward the camera),
+// swap raise / lower and the aim-down-sights blend to def.adsPos.
+// Poses are procedural; no keyframes, no per-frame allocations.
 // =====================================================================
 import { VIEW_BASE } from './model.js';
 import { player } from '../player/player.js';
@@ -47,7 +48,7 @@ export function triggerFireVM(def) {
   else if (def.id === 'shotgun') vm.pumpT = 1;
 }
 
-// opts: { reloading: boolean, reloadP: 0..1, swapLower: 0..1 }
+// opts: { reloading: boolean, reloadP: 0..1, swapLower: 0..1, adsK: 0..1 }
 export function updateVM(dt, viewRoot, rig, def, opts) {
   vm.time += dt;
 
@@ -61,8 +62,9 @@ export function updateVM(dt, viewRoot, rig, def, opts) {
 
   const p = clamp(vm.rlP, 0, 1);
   const env = smoothstep(0, 0.14, p) * (1 - smoothstep(0.86, 1, p));
+  const ads = clamp(opts.adsK || 0, 0, 1);
 
-  // ---- look lag + bob ----
+  // ---- look lag + bob (fades out while aiming) ----
   const dy = player.yaw - vm.lastYaw;
   const dp = player.pitch - vm.lastPitch;
   vm.lastYaw = player.yaw;
@@ -71,12 +73,16 @@ export function updateVM(dt, viewRoot, rig, def, opts) {
   vm.swayX = lerp(vm.swayX, clamp(dy * 9, -0.05, 0.05), k);
   vm.swayY = lerp(vm.swayY, clamp(-dp * 9, -0.04, 0.04), k);
 
-  const amp = player.bobAmp;
-  const bobX = Math.cos(player.bobPhase) * 0.011 * amp;
-  const bobY = Math.abs(Math.sin(player.bobPhase)) * 0.009 * amp;
-  const sprintTilt = player.sprinting ? 0.07 : 0;
-  const sprintDrop = player.sprinting ? 0.012 : 0;
-  const breathe = Math.sin(vm.time * 1.7) * 0.0025 + Math.sin(vm.time * 0.9) * 0.0015;
+  // Part 4: bob is synced to the camera step cycle (player.bobX / bobY
+  // are the same offsets the camera uses), sprint ramp lowers the gun more
+  const bobMul = 1 - 0.85 * ads;
+  const swayMul = 1 - 0.82 * ads;
+  const bobX = player.bobX * 0.44 * bobMul;
+  const bobY = Math.max(0, -player.bobY) * 0.36 * bobMul;
+  const sprintK = player.sprintK || 0;
+  const sprintTilt = sprintK * 0.085;
+  const sprintDrop = sprintK * 0.045;
+  const breathe = (Math.sin(vm.time * 1.7) * 0.0025 + Math.sin(vm.time * 0.9) * 0.0015) * (1 - 0.8 * ads);
 
   // ---- recoil ----
   const rec = vm.rec;
@@ -85,20 +91,25 @@ export function updateVM(dt, viewRoot, rig, def, opts) {
   const recPitch = def.vmKickPitch * rec;
   const recRoll = def.vmKickRoll * rec;
 
-  // ---- viewRoot pose (camera space) ----
+  // ---- viewRoot pose: base (hip) -> ADS (sights on the crosshair) ----
+  const adsPos = def.adsPos || [0, -0.086, -0.35];
+  const bx = lerp(VIEW_BASE.x, adsPos[0], ads);
+  const by = lerp(VIEW_BASE.y, adsPos[1], ads);
+  const bz = lerp(VIEW_BASE.z, adsPos[2], ads);
   const swap = clamp(opts.swapLower || 0, 0, 1);
+
   viewRoot.position.set(
-    VIEW_BASE.x + vm.swayX * 0.6 + bobX,
-    VIEW_BASE.y + vm.swayY * 0.5 - bobY + breathe - sprintDrop - swap * 0.34,
-    VIEW_BASE.z + recBack * 0.25 + swap * 0.04
+    bx + (vm.swayX * 0.6 + bobX) * swayMul,
+    by + (vm.swayY * 0.5 - bobY + breathe) * swayMul - sprintDrop - swap * 0.34,
+    bz + recBack * (0.25 + 0.25 * ads) + swap * 0.04
   );
   viewRoot.rotation.set(
-    VIEW_BASE.rx + vm.swayY * 0.5 - swap * 0.55 + recPitch * 0.35,
-    VIEW_BASE.ry - vm.swayX * 0.8,
-    VIEW_BASE.rz + sprintTilt + recRoll * 0.4
+    lerp(VIEW_BASE.rx + vm.swayY * 0.5, 0, ads) - swap * 0.55 + recPitch * 0.35,
+    lerp(VIEW_BASE.ry - vm.swayX * 0.8, 0, ads),
+    lerp(VIEW_BASE.rz + sprintTilt - player.roll * 0.7, 0, ads) + recRoll * 0.4
   );
 
-  // ---- gun rig pose: recoil kick + reload tilt ----
+  // ---- gun rig pose: recoil kick + reload tilt / roll toward the camera ----
   rig.gun.position.set(
     -0.04 * env,
     -0.09 * env + recUp,
@@ -162,5 +173,29 @@ export function updateVM(dt, viewRoot, rig, def, opts) {
     const r = parts.magRest;
     parts.mag.position.set(r.x, r.y + magDY, r.z + magDZ);
     if (parts.isShell) parts.mag.visible = shellVis;
+  }
+
+  // left hand leaves the grip and rides the magazine out, then back in
+  if (parts.leftHand) {
+    const lh = parts.leftHand;
+    const lr = lh.rest;
+    let lx = 0, ly = 0, lz = 0;
+    if (p > 0.001) {
+      if (p > 0.06 && p < 0.2) {
+        const q = smoothstep(0.06, 0.2, p);
+        ly = magDY * 0.3 * q;
+        lx = -0.02 * q;
+      } else if (p >= 0.2 && p < 0.56) {
+        ly = magDY * 0.95;
+        lx = -0.03;
+        lz = magDZ * 0.4;
+      } else if (p >= 0.56 && p < 0.84) {
+        const q = smoothstep(0.56, 0.84, p);
+        ly = magDY * 0.95;
+        lx = -0.03 * q;
+        lz = magDZ * 0.4;
+      }
+    }
+    lh.group.position.set(lr.x + lx, lr.y + ly, lr.z + lz);
   }
 }

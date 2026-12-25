@@ -7,22 +7,48 @@
 // Ammo, wave info, hit marker and damage numbers belong to Parts 2-3.
 // =====================================================================
 import { state } from '../state.js';
+import { player } from '../player/player.js';
 import { clamp } from '../utils/math.js';
 
 const els = {};
+let prevMoney = 0;
 
 function el(id) {
   if (!els[id]) els[id] = document.getElementById(id);
   return els[id];
 }
 
+// Part 6: "+$x" floater near the money panel when auto-sell raises money.
+function spawnMoneyFloat(delta) {
+  const m = el('money');
+  if (!m || !m.parentElement) return;
+  if (m.parentElement.querySelectorAll('.moneyFloat').length >= 3) return;
+  const d = document.createElement('span');
+  d.className = 'moneyFloat';
+  d.setAttribute('dir', 'ltr');
+  d.textContent = '+$' + Math.max(1, Math.round(delta)).toLocaleString('en-US');
+  d.addEventListener('animationend', () => { if (d.parentNode) d.parentNode.removeChild(d); });
+  m.parentElement.appendChild(d);
+  // safety cleanup if the tab is hidden and animationend never fires
+  setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 1400);
+}
+
 export function initHUD() {
   for (const id of ['money', 'hudOil', 'bunkerFill', 'bunkerTxt', 'healthFill', 'healthTxt',
-    'bunkerRow', 'healthRow', 'dangerVignette']) el(id);
+    'bunkerRow', 'healthRow', 'dangerVignette', 'damageArc', 'sprintVignette', 'heartbeatVignette']) el(id);
+  prevMoney = state.money;
   updateHUD();
 }
 
 export function updateHUD() {
+  // Part 6: money gain floater (auto-sell ticks); resets never show a floater
+  const moneyNow = state.money;
+  const moneyGain = moneyNow - prevMoney;
+  if (state.mode === 'playing' && !state.shopOpen && moneyGain > 0.25) {
+    spawnMoneyFloat(moneyGain);
+  }
+  prevMoney = moneyNow;
+
   const m = el('money');
   if (m._v !== state.money) {
     m._v = state.money;
@@ -86,6 +112,45 @@ export function updateHUD() {
     if (vg._op !== op) {
       vg._op = op;
       vg.style.opacity = String(op);
+    }
+  }
+
+  // ---------------- Part 4 camera juice overlays ----------------
+  const active = state.mode === 'playing' && !state.shopOpen;
+
+  // red arc on the HUD edge toward the last attacker (0.8 s fade)
+  const arc = el('damageArc');
+  if (arc) {
+    const t = active ? player.damageT : 0;
+    const arcOp = t > 0 ? Math.round(Math.min(1, t / 0.8) * 100) / 100 : 0;
+    if (arc._op !== arcOp) {
+      arc._op = arcOp;
+      arc.style.opacity = String(arcOp);
+    }
+    const dir = Math.round(player.damageDir * 100) / 100;
+    if (arc._dir !== dir) {
+      arc._dir = dir;
+      arc.style.transform = `rotate(${dir}rad)`;
+    }
+  }
+
+  // subtle speed lines / tightened vignette while sprinting
+  const sv = el('sprintVignette');
+  if (sv) {
+    const svOp = active ? Math.round(clamp(player.sprintK, 0, 1) * 0.65 * 100) / 100 : 0;
+    if (sv._op !== svOp) {
+      sv._op = svOp;
+      sv.style.opacity = String(svOp);
+    }
+  }
+
+  // low-health heartbeat vignette pulse under 30 HP
+  const hb = el('heartbeatVignette');
+  if (hb) {
+    const beat = active && state.playerHP > 0 && state.playerHP < 30;
+    if (hb._beat !== beat) {
+      hb._beat = beat;
+      hb.classList.toggle('on', beat);
     }
   }
 }

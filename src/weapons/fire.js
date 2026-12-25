@@ -18,9 +18,10 @@ const _right = new THREE.Vector3();
 const _up = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
-// Eye position (player.pos is at the feet).
+// Eye position (player.pos is at the feet; Part 4 crouch lowers the eye).
 export function aimOrigin(out) {
-  return out.set(player.pos.x, player.pos.y + CFG.eyeHeight, player.pos.z);
+  const eye = player.eyeHeight || CFG.eyeHeight;
+  return out.set(player.pos.x, player.pos.y + eye, player.pos.z);
 }
 
 // Forward vector from player.yaw / player.pitch (camera rotation order YXZ).
@@ -34,6 +35,8 @@ export function computeSpread(def) {
   let s = def.spread;
   if (Math.hypot(player.vel.x, player.vel.z) > 0.6) s += def.moveSpreadPenalty || 0;
   if (player.sprinting) s += def.sprintSpreadPenalty || 0;
+  // Part 4: crouch tightens the cone to x0.6
+  s *= 1 - (1 - CFG.crouchSpreadMul) * clamp(player.crouchK || 0, 0, 1);
   return s;
 }
 
